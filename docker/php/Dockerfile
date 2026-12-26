@@ -52,7 +52,7 @@ RUN docker-php-ext-install \
 WORKDIR ${WORKDIR}
 
 # Install Xdebug
-RUN pecl install xdebug
+RUN pecl install xdebug-3.5.3
 # Xdebug is loaded once by conf.d/php.ini.
 
 # Copy php settings

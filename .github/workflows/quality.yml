@@ -291,9 +291,9 @@ jobs:
                           print("Last build operation:",stage)
                   sys.exit("Docker build failed for " + kind)
           print("Image built:",kind,flush=True)
-          def run(entry,args):
+          def run(entry,args,extra=()):
               result=subprocess.run(["docker","run","--rm","--network","none","--security-opt=no-new-privileges",
-                         "--entrypoint",entry,tag,*args],capture_output=True,timeout=60)
+                         *extra,"--entrypoint",entry,tag,*args],capture_output=True,timeout=60)
               if result.returncode:
                   print("Build diagnostic: failed runtime command",entry,"exit",result.returncode)
                   for keyword,description in [(b"illegal instruction","CPU instruction"),(b"segmentation fault","segmentation fault"),
@@ -301,7 +301,7 @@ jobs:
                       (b"cannot load","extension failed to load"),(b"already loaded","duplicate extension")]:
                       if keyword in (result.stdout+result.stderr).lower(): print("Build diagnostic:", description)
                   if kind=="php":
-                      for label,flags in [("no configuration",["-n"]),("default",[]),("no debugger",["-d","xdebug.mode=off"]),("no CLI opcode cache",["-d","opcache.enable_cli=0"])]:
+                      for label,flags in [("no configuration",["-n"]),("default",[]),("no debugger",["-d","xdebug.mode=off"]),("no CLI opcode cache",["-d","opcache.enable_cli=0"]),("develop only",["-d","xdebug.mode=develop"]),("coverage only",["-d","xdebug.mode=coverage"]),("debug only",["-d","xdebug.mode=debug"]),("no start",["-d","xdebug.start_with_request=no"]),("loopback",["-d","xdebug.client_host=127.0.0.1","-d","xdebug.discover_client_host=false","-d","xdebug.start_with_request=yes"])]:
                           status=subprocess.run(["docker","run","--rm","--network","none","--entrypoint","php",tag,*flags,"-r","echo 42;"],capture_output=True,timeout=20)
                           print("Build diagnostic: PHP runtime",label,"exit",status.returncode)
                   sys.exit("Container check failed for "+entry)
@@ -316,9 +316,15 @@ jobs:
                   if module not in modules:
                       sys.exit("Missing PHP extension: "+module)
               run("php",["-r","if ((2 + 3 !== 5) || !class_exists('IntlDateFormatter') || !class_exists('SoapClient')) exit(1);"])
+              run("php",["-r","if (phpversion('xdebug') !== '3.5.3' || ini_get('xdebug.start_with_request') !== 'trigger') exit(2);"])
+              print("PASS Xdebug version and trigger mode")
               run("composer",["--version","--no-plugins","--no-scripts"])
               run("composer",["check-platform-reqs","--lock","--no-plugins","--no-scripts"])
               print("PASS Composer platform requirements from the project lockfile")
+              trial=subprocess.run(["docker","run","--rm","--network","none","--entrypoint","php",tag,"-d","xdebug.start_with_request=yes","-r","echo 42;"],capture_output=True,timeout=20)
+              print("Build diagnostic: old automatic startup exit",trial.returncode)
+              run("php",["-r","if (!extension_loaded('xdebug') || !in_array('debug', xdebug_info('mode'), true)) exit(3);"],["--env","XDEBUG_TRIGGER=1"])
+              print("PASS PHP with XDEBUG_TRIGGER enabled")
           else:
               run("httpd",["-t"])
           PY
