@@ -201,10 +201,6 @@ def security():
                     record("Production","Failed","Disable debug mode in production.",p,n)
                 if raw.startswith(".github/workflows/") and re.search(r"^\s*(permissions:\s*write-all|pull_request_target:)",line):
                     record("Permissions","Failed","Reduce permissions and isolate untrusted contributions.",p,n)
-        if p.name=="Dockerfile" and re.search(r"(?mi)^\s*(?:COPY|ADD)\s+(\./?|[*])\s",p.read_text(errors="replace")):
-            ignore=p.parent/".dockerignore"
-            if not ignore.is_file() or not all(pattern in ignore.read_text() for pattern in (".env",".git")):
-                record("Docker image","Warning","Broad COPY directive. Exclude local files, .git and backups from the build context.",p)
     for p in [f for f in files if f.name=="composer.json" and "vendor" not in f.parts]:
         if not (p.parent/"symfony.lock").exists():continue
         for key in (".env.local",".env.prod.local",".env.local.php"):
@@ -255,6 +251,30 @@ def infra(cfg):
     else:record("actionlint","OK",f"Workflows checked: {len(acts)}.")
 
 
+def review_context(build, folder):
+    """Check broad copies against the ignore file for this Compose build context."""
+    if isinstance(build,str):
+        build={"context":build}
+    root=(folder / build.get("context",".")).resolve()
+    dockerfile=(root / build.get("dockerfile","Dockerfile")).resolve()
+    if not root.is_relative_to(ROOT) or not dockerfile.is_relative_to(ROOT) or not dockerfile.is_file():
+        return record("Docker image","Warning","Build inputs could not be verified in this checkout.")
+    copy=re.search(r"(?mi)^[ \t]*(?:COPY|ADD)\s+(\./?|[*])\s",dockerfile.read_text(errors="replace"))
+    if not copy:
+        return
+    line=copy.string.count("\n",0,copy.start())+1
+    specific=dockerfile.with_name(dockerfile.name+".dockerignore")
+    ignore=specific if specific.is_file() else root/".dockerignore"
+    if not ignore.is_file() or not ignore.resolve().is_relative_to(ROOT):
+        return record("Docker image","Warning","Broad copy without a verified ignore file. Check the build context.",dockerfile,line)
+    # Verify explicit exclusions only. Do not treat comments or negations as exclusions.
+    patterns=[p.strip().strip("/") for p in ignore.read_text().splitlines() if p.strip() and not p.startswith("#")]
+    if (".git" not in patterns or not (".env*" in patterns or {".env",".env.*"}.issubset(patterns))
+            or any(p.startswith("!") for p in patterns)):
+        return record("Docker image","Warning","Check exclusions for .git and local environment files, including any exceptions.",dockerfile,line)
+    return record("Docker image","OK","Found explicit .git and environment file exclusions for this build context.",ignore)
+
+
 def docker(p):
     if p.name=="Dockerfile":
         output=run([binary("hadolint"),"--format","json",str(p)])
@@ -275,8 +295,16 @@ def docker(p):
         args=["docker","compose","-f",str(p)]
         override=p.with_name(p.stem+".override"+p.suffix)
         if override.exists():args+=["-f",str(override)]
-        if execute("Compose",args+["config","--quiet","--no-interpolate","--no-env-resolution"],ROOT,p,"Check the schema and service references.") and override.is_file():
+        config=run(args+["config","--format","json","--no-interpolate","--no-env-resolution"])
+        if config.returncode:
+            return record("Compose","Failed","Check the schema and service references.",p)
+        services=json.loads(config.stdout)["services"]
+        record("Compose","OK","Compose configuration is valid.",p)
+        if override.is_file():
             record("Compose override","OK","Validated together with the base configuration.",override)
+        for service in services.values():
+            if service.get("build"):
+                review_context(service["build"],p.parent)
 
 def execute(name,cmd,cwd,path,fix,timeout=180):
     p=run(cmd,cwd,timeout)
@@ -532,6 +560,8 @@ def step_log():
             "Unavailable":("1;31","×  UNAVAILABLE"),"Infrastructure":("1;31","×  RUNNER ERROR"),
             "Failed":("1;31","×  FAIL")}
     ordered=sorted(rows,key=lambda r:0 if r[1] in BAD else 1 if r[1]=="Warning" else 2)
+    counts=Counter((tool,where) for tool,status,where,_ in ordered if status=="Warning")
+    notified=set()
     for i,(tool,status,where,msg) in enumerate(ordered):
         if i==4 and len(ordered)>6:
             print("::group::More findings · "+str(len(ordered)-4))
@@ -541,6 +571,11 @@ def step_log():
         print("  "+msg+"\n")
         if status in BAD or status in ("Warning","Incomplete"):
             kind="error" if status in BAD else "warning"
+            if status=="Warning" and counts[tool,where]>1:
+                if (tool,where) in notified:
+                    continue
+                notified.add((tool,where))
+                msg=f"{counts[tool,where]} findings here. See the {tool} step for all details. First finding: {msg}"
             path,_,line=where.rpartition(" L")
             pos=f" file={path},line={line}," if path and line.isdigit() else " "
             print(f"::{kind}{pos}title={tool}::{msg}")
@@ -719,7 +754,9 @@ def main():
                     record(stage,"Infrastructure","Missing step or invalid report.")
         if os.getenv("JOB_STATUS","success")!="success" and not any(r[1] in BAD for r in rows):
             record("Setup","Infrastructure","An earlier GitHub Actions step failed.")
-        return summary()
+        result=summary()
+        # A previous failing step already fails the job. Avoid a duplicate error for publishing the report.
+        return 0 if os.getenv("JOB_STATUS")=="failure" else result
     if key not in cfg["stages"]:return 1
     with tempfile.TemporaryDirectory() as work:
         temp=Path(work)

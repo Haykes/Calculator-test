@@ -114,7 +114,7 @@ jobs:
     - name: 21 · Playwright — Browser tests
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py playwright1
-    - name: 22 · Quality report
+    - name: 22 · Publish quality report
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py summary
       env:
