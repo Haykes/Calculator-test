@@ -68,9 +68,9 @@ def record(tool, status, message, path="", line=1):
     return status not in BAD
 
 
-def run(cmd,cwd=ROOT,timeout=180):
+def run(cmd,cwd=None,timeout=180):
     # Les sorties applicatives ne deviennent jamais des commandes du runner.
-    return sp.run(cmd,cwd=cwd,env=env,stdin=sp.DEVNULL,stdout=sp.PIPE,
+    return sp.run(cmd,cwd=cwd or ROOT,env=env,stdin=sp.DEVNULL,stdout=sp.PIPE,
                   stderr=sp.PIPE,timeout=timeout,text=True,errors="replace")
 
 
@@ -390,9 +390,9 @@ def php(p,d,action):
     if action=="stan":
         phase("PHPStan",static,"PHPStan",["php","vendor/bin/phpstan","analyse","--configuration=phpstan.dist.neon","--no-progress","--error-format=json"],d)
     if action=="style":
-        style=run(["php","vendor/bin/php-cs-fixer","fix","--dry-run","--using-cache=no","--allow-risky=no"],d)
+        style=run(["php","vendor/bin/php-cs-fixer","fix","--dry-run","--using-cache=no","--config=.php-cs-fixer.dist.php"],d)
         record("PHP CS Fixer",{0:"OK",8:"Avertissement"}.get(style.returncode,"Infrastructure"),
-               {0:"Style vérifié.",8:"Différences de style. Exécuter le formateur en local."}.get(style.returncode,"Échec de l’analyse de style."),d/".php-cs-fixer.dist.php")
+               {0:"Style vérifié.",8:"Différences de style. Exécuter le formateur en local."}.get(style.returncode,"Vérifier la configuration et la version de PHP CS Fixer (sortie "+str(style.returncode)+")."),d/".php-cs-fixer.dist.php")
     return True
 
 
@@ -406,7 +406,7 @@ def playwright(d):
     r=run([tool,"test","--config",str(config.resolve())],d,300)
     stats=json.loads(r.stdout)["stats"]
     ok=stats["expected"]>0 and stats["unexpected"]==0 and not r.returncode
-    record("Playwright","OK" if ok else "Échec",f"{stats['expected']} attendu(s), {stats['unexpected']} inattendu(s). Vérifier les scénarios Chromium.",d/"tests/e2e")
+    record("Playwright","OK" if ok else "Échec",f"{stats['expected']} attendu(s), {stats['unexpected']} inattendu(s).",d/"tests/e2e")
 
 
 def node(p,d,action):
