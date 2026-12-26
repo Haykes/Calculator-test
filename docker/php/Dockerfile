@@ -1,10 +1,10 @@
-FROM php:8.3-fpm-alpine AS composer-installer
+FROM php:8.3-fpm-alpine3.24 AS composer-installer
 
 # Verify the installer on a clean PHP runtime, before loading development extensions.
 COPY ./docker/php/install-composer.sh /tmp/install-composer.sh
 RUN sh /tmp/install-composer.sh && composer --no-plugins --version
 
-FROM php:8.3-fpm-alpine
+FROM php:8.3-fpm-alpine3.24
 
 # Environments
 ENV TZ=Europe/Paris
