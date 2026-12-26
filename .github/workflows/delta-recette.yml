@@ -1,0 +1,39 @@
+name: Recette isolée Delta
+on:
+  push:
+    branches: ['atelier/ci-recette']
+permissions:
+  contents: read
+concurrency:
+  group: delta-recette-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  recette:
+    name: Recette synthétique
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Lire la branche de test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Assertion
+        if: ${{ !cancelled() }}
+        run: python3 -IB ci/recette.py tests
+      - name: Syntaxe JavaScript
+        if: ${{ !cancelled() }}
+        run: python3 -IB ci/recette.py syntaxe
+      - name: Gitleaks · jeton synthétique
+        if: ${{ !cancelled() }}
+        run: python3 -IB ci/recette.py secret
+      - name: Disponibilité de l’outil
+        if: ${{ !cancelled() }}
+        run: python3 -IB ci/recette.py absent
+      - name: Suite absente
+        if: ${{ !cancelled() }}
+        run: python3 -IB ci/recette.py aucun
