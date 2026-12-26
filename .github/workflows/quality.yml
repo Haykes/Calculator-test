@@ -75,34 +75,46 @@ jobs:
     - name: 09 · ShellCheck — Shell scripts
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py shell
-    - name: 10 · OSV — PHP dependencies
+    - name: 10 · PhpCodeArcheology — PHP maintainability (advisory)
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      run: python3 -IB ci/quality/checks.py maintainability
+    - name: 11 · Biome — Web code quality (advisory)
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      run: python3 -IB ci/quality/checks.py web
+    - name: 12 · jscpd — Duplicate code (advisory)
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      run: python3 -IB ci/quality/checks.py duplicates
+    - name: 13 · OSV — PHP dependencies
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py osv0
-    - name: 11 · Composer — Install and verify
+    - name: 14 · Composer — Install and verify
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py composer0
-    - name: 12 · Symfony — Configuration and Doctrine
+    - name: 15 · Symfony — Configuration and Doctrine
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py symfony0
-    - name: 13 · PHPUnit — Unit and integration tests
+    - name: 16 · PHPUnit — Unit and integration tests
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py phpunit0
-    - name: 14 · PHPStan — Static analysis
+    - name: 17 · PHPStan — Static analysis
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py stan0
-    - name: 15 · PHP CS Fixer — Formatting
+    - name: 18 · PHP CS Fixer — Formatting
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py style0
-    - name: 16 · OSV — Node dependencies
+    - name: 19 · OSV — Node dependencies
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py osv1
-    - name: 17 · npm — Install locked packages
+    - name: 20 · npm — Install locked packages
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py npm1
-    - name: 18 · Playwright — Browser tests
+    - name: 21 · Playwright — Browser tests
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py playwright1
-    - name: 19 · Quality report
+    - name: 22 · Quality report
       if: ${{ !cancelled() }}
       run: python3 -IB ci/quality/checks.py summary
       env:

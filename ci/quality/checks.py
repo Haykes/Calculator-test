@@ -30,6 +30,21 @@ TOOLS = {
         "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f"
     ]
 }
+TOOLS.update({
+    "phpcodearcheology.phar": [
+        "https://github.com/PhpCodeArcheology/PhpCodeArcheology/releases/download/v2.11.2/phpcodearcheology.phar",
+        "512dd840aae39ec568e7d14ab058beda6290d04d72d26a8a7913015d88188a7e"
+    ],
+    "biome": [
+        "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.12/biome-linux-x64",
+        "d28f1c467655b1e1dd0a90e3459d6f954c50a9e9f463838042fd82ddb2dee400"
+    ],
+    "jscpd": [
+        "https://github.com/kucherenko/jscpd/releases/download/v5.4.4/jscpd-linux-x64-gnu.tar.gz",
+        "14c45e3a679b358548d7c27b2c495bb24cd11bd2619b65cbe4dacffca9655941"
+    ]
+})
+ADVISORY = {"maintainability": "PhpCodeArcheology", "web": "Biome", "duplicates": "jscpd"}
 ROOT = Path.cwd()
 BAD = {"Failed", "Unavailable", "Infrastructure"}
 rows = []
@@ -423,7 +438,8 @@ def styled(code, label):
 
 def step_log():
     """Render the result inside its own job step. Never echo raw command output."""
-    labels={"OK":("1;32","✓  PASS"),"Warning":("1;33","!  REVIEW"),
+    labels={"Advisory":("1;36","◆  METRICS"), "Incomplete":("1;33","!  INCOMPLETE"),
+            "OK":("1;32","✓  PASS"),"Warning":("1;33","!  REVIEW"),
             "Not applicable":("2","–  N/A"),"Skipped":("2","–  SKIPPED"),
             "Unavailable":("1;31","×  UNAVAILABLE"),"Infrastructure":("1;31","×  RUNNER ERROR"),
             "Failed":("1;31","×  FAIL")}
@@ -435,7 +451,7 @@ def step_log():
         loc="" if where=="—" else "   "+styled("36",where)
         print("\n  "+styled(code,label)+"   "+styled("1",tool)+loc)
         print("  "+msg+"\n")
-        if status in BAD or status=="Warning":
+        if status in BAD or status in ("Warning","Incomplete"):
             kind="error" if status in BAD else "warning"
             path,_,line=where.rpartition(" L")
             pos=f" file={path},line={line}," if path and line.isdigit() else " "
@@ -457,10 +473,15 @@ def summary():
     failed=[row for row in rows if row[1] in BAD]
     warnings=[row for row in rows if row[1]=="Warning"]
     passed=[row for row in rows if row[1]=="OK"]
+    metrics_rows=[r for r in rows if r[1]=="Advisory"]
+    incomplete=[r for r in rows if r[1]=="Incomplete"]
     skipped=[row for row in rows if row[1] in ("Not applicable","Skipped")]
     blocked=bool(failed) or not rows
+    warnings += incomplete
     accent="1;31" if blocked else ("1;33" if warnings else "1;32")
     title="Action required" if blocked else ("Passed with warnings" if warnings else "All checks passed")
+    if incomplete and not blocked:
+        title="Required checks passed · advisory report incomplete"
     icon="🔴" if blocked else ("🟠" if warnings else "🟢")
     tools=list(dict.fromkeys(r[0] for r in failed))
     warning_label="warning" if len(warnings)==1 else "warnings"
@@ -469,6 +490,8 @@ def summary():
     for name in tools:
         fail=next(row for row in failed if row[0]==name)
         print("  "+styled("1;31","×  "+name)+"   "+styled("36",fail[2])+"\n  "+fail[3]+"\n")
+    for row in metrics_rows + incomplete:
+        print("  "+styled("36" if row[1]=="Advisory" else "33",row[0])+"   "+row[3])
     for test in (r for r in passed if r[0] in ("PHPUnit","Playwright")):
         print("  "+styled("32","✓  "+test[0])+"   "+test[3])
     if valid:
@@ -504,6 +527,10 @@ def summary():
     if tests:
         lines.append("<h3>Tests</h3>")
         lines.extend(item(r) for r in tests)
+    if metrics_rows or incomplete:
+        lines.append("<h3>Code quality · Advisory</h3>")
+        lines.append("<p>These findings guide review and do not block the build.</p>")
+        lines.extend(item(r) for r in metrics_rows + incomplete)
     lines.append("<hr>")
     if warnings:
         counts=Counter(r[0] for r in warnings)
@@ -559,11 +586,27 @@ def read_rows(key):
     if not data or not all(isinstance(row,list) and len(row)==4 and all(isinstance(x,str) for x in row) for row in data):
         raise ValueError("result")
     for name,status,where,message in data:
-        if status not in BAD|{"OK","Warning","Skipped","Not applicable"}:
+        if status not in BAD|{"OK","Warning","Skipped","Not applicable","Advisory","Incomplete"}:
             raise ValueError("unrecognized check status")
         if any(len(s)>400 or re.search(r"[\x00-\x1f\x7f]|::|##\[",s) for s in (name,where,message)):
             raise ValueError("unsafe report field")
     return data
+
+
+def advisory(key, cfg):
+    import importlib.util
+    try:
+        spec=importlib.util.spec_from_file_location("advisory",Path(__file__).with_name("advisory.py"))
+        module=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception:
+        return record(ADVISORY[key],"Incomplete","Quality module could not load.")
+    try:
+        module.review(sys.modules[__name__],key,cfg)
+    except module.Incomplete as exc:
+        record(ADVISORY[key],"Incomplete",str(exc))
+    except Exception as exc:
+        record(ADVISORY[key],"Incomplete",f"Analysis unavailable ({type(exc).__name__}). Check the pinned tool and report format.")
 
 
 def main():
@@ -576,7 +619,11 @@ def main():
     if key=="summary":
         for stage in cfg["stages"]:
             try:rows.extend(read_rows(stage))
-            except Exception:record(stage,"Infrastructure","Missing step or invalid report.")
+            except Exception:
+                if stage in ADVISORY:
+                    record(ADVISORY[stage],"Incomplete","No verified report. Check the advisory step.")
+                else:
+                    record(stage,"Infrastructure","Missing step or invalid report.")
         if os.getenv("JOB_STATUS","success")!="success" and not any(r[1] in BAD for r in rows):
             record("Setup","Infrastructure","An earlier GitHub Actions step failed.")
         return summary()
@@ -588,7 +635,10 @@ def main():
                 step_log()
                 return 1
             rows.clear()
-        phase(key,perform,key,cfg)
+        if key in ADVISORY:
+            advisory(key,cfg)
+        else:
+            phase(key,perform,key,cfg)
         if not rows:record(key,"Infrastructure","This step returned no usable result.")
         step_log()
         with (state/(key+".json")).open("x") as out:json.dump(rows,out,ensure_ascii=False)
