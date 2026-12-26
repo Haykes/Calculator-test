@@ -1,0 +1,63 @@
+{
+  "base": "79a0dd7b7c2c6d6eb540a8e32bb2f7ab354b1380",
+  "projects": [
+    {
+      "kind": "php",
+      "path": ".",
+      "version": "8.2",
+      "tests": true,
+      "stan": true,
+      "known_phpstan": [
+        {
+          "path": "src/Service/CalculatorService.php",
+          "line": 71,
+          "rules": ["return.type", "varTag.variableNotFound"]
+        }
+      ],
+      "style": true
+    },
+    {
+      "kind": "node",
+      "path": ".",
+      "version": "24",
+      "tests": false,
+      "build": false,
+      "types": false,
+      "lint": false,
+      "e2e": true
+    }
+  ],
+  "docker": [
+    "docker-compose.override.yml",
+    "docker-compose.yml",
+    "docker/apache/Dockerfile",
+    "docker/php/Dockerfile"
+  ],
+  "php": true,
+  "js": true,
+  "html": false,
+  "shell": true,
+  "stages": [
+    "inventory",
+    "secrets",
+    "security",
+    "actions",
+    "quality",
+    "docker",
+    "php",
+    "js",
+    "shell",
+    "maintainability",
+    "web",
+    "duplicates",
+    "osv0",
+    "composer0",
+    "symfony0",
+    "phpunit0",
+    "stan0",
+    "style0",
+    "osv1",
+    "npm1",
+    "playwright1"
+  ]
+}
