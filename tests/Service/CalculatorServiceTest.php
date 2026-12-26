@@ -31,16 +31,7 @@ class CalculatorServiceTest extends TestCase
 
     public function testAdd(): void
     {
-        $this->session
-            ->expects(self::once())
-            ->method('get')
-            ->with('calculator_history', [])
-            ->willReturn([]);
-
-        $this->session
-            ->expects(self::once())
-            ->method('set')
-            ->with('calculator_history', ['2 + 3 = 5']);
+        $this->expectHistoryEntry('2 + 3 = 5');
 
         $result = $this->calculator->add(2, 3);
 
@@ -49,16 +40,7 @@ class CalculatorServiceTest extends TestCase
 
     public function testSubtract(): void
     {
-        $this->session
-            ->expects(self::once())
-            ->method('get')
-            ->with('calculator_history', [])
-            ->willReturn([]);
-
-        $this->session
-            ->expects(self::once())
-            ->method('set')
-            ->with('calculator_history', ['5 - 3 = 2']);
+        $this->expectHistoryEntry('5 - 3 = 2');
 
         $result = $this->calculator->subtract(5, 3);
 
@@ -67,16 +49,7 @@ class CalculatorServiceTest extends TestCase
 
     public function testMultiply(): void
     {
-        $this->session
-            ->expects(self::once())
-            ->method('get')
-            ->with('calculator_history', [])
-            ->willReturn([]);
-
-        $this->session
-            ->expects(self::once())
-            ->method('set')
-            ->with('calculator_history', ['4 × 5 = 20']);
+        $this->expectHistoryEntry('4 × 5 = 20');
 
         $result = $this->calculator->multiply(4, 5);
 
@@ -85,16 +58,7 @@ class CalculatorServiceTest extends TestCase
 
     public function testDivide(): void
     {
-        $this->session
-            ->expects(self::once())
-            ->method('get')
-            ->with('calculator_history', [])
-            ->willReturn([]);
-
-        $this->session
-            ->expects(self::once())
-            ->method('set')
-            ->with('calculator_history', ['10 ÷ 2 = 5']);
+        $this->expectHistoryEntry('10 ÷ 2 = 5');
 
         $result = $this->calculator->divide(10, 2);
 
@@ -132,5 +96,19 @@ class CalculatorServiceTest extends TestCase
             ->with('calculator_history');
 
         $this->calculator->clearHistory();
+    }
+
+    private function expectHistoryEntry(string $entry): void
+    {
+        $this->session
+            ->expects(self::once())
+            ->method('get')
+            ->with('calculator_history', [])
+            ->willReturn([]);
+
+        $this->session
+            ->expects(self::once())
+            ->method('set')
+            ->with('calculator_history', [$entry]);
     }
 }

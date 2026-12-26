@@ -68,7 +68,9 @@ class CalculatorService
     public function getHistory(): array
     {
         /** @var string[] $history */
-        return (array) $this->requestStack->getSession()->get(self::SESSION_HISTORY_KEY, []);
+        $history = $this->requestStack->getSession()->get(self::SESSION_HISTORY_KEY, []);
+
+        return (array) $history;
     }
 
     public function clearHistory(): void

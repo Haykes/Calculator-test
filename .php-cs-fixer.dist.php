@@ -14,6 +14,7 @@ return (new PhpCsFixer\Config())
         '@PHPUnit60Migration:risky' => true,
         '@Symfony' => true,
         '@Symfony:risky' => true,
+        'declare_strict_types' => ['strategy' => 'enforce'],
         'align_multiline_comment' => [
             'comment_type' => 'phpdocs_like',
         ],

@@ -21,12 +21,12 @@ RUN apk add --update --no-cache \
   rm -rf /var/cache/apk/*
 
 # Configure php dependency
-RUN docker-php-ext-configure soap --enable-soap
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg
+RUN docker-php-ext-configure soap --enable-soap \
+  && docker-php-ext-configure gd --with-freetype --with-jpeg
 
 # Install php dependencies
 RUN docker-php-ext-install \
-  -j$(nproc) gd \
+  -j"$(nproc)" gd \
   #  iconv \
   bcmath \
   xml \

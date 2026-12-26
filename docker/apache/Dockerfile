@@ -12,11 +12,8 @@ RUN apk add --update --no-cache tzdata
 
 WORKDIR ${APP_ROOT}
 
-RUN mkdir -p ${APP_ROOT}
-RUN mkdir -p ${DOCUMENT_ROOT}
-
-RUN chown -R ${APACHE_RUN_USER}:${APACHE_RUN_USER} ${APP_ROOT}
-RUN chown -R ${APACHE_RUN_USER}:${APACHE_RUN_USER} ${DOCUMENT_ROOT}
+RUN mkdir -p "${DOCUMENT_ROOT}" \
+    && chown -R "${APACHE_RUN_USER}:${APACHE_RUN_GROUP}" "${APP_ROOT}"
 
 #RUN ln -s ${APP_ROOT}/public/index.php ${DOCUMENT_ROOT}
 #RUN touch ${APACHE_LOG_DIR}/access.log
