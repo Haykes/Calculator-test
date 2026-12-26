@@ -229,24 +229,6 @@ jobs:
           kind = sys.argv[1]
           assert kind in ("apache","php")
           tag = "calculator-quality-" + kind + ":test"
-          if kind=="php":
-              # Reproduce the installer on the upstream PHP image, without the application or its extensions.
-              trial = subprocess.run(["docker","run","--rm","-i","--entrypoint","sh","php:8.3-fpm-alpine","-eu"],
-                  input=b"""mkdir -p /tmp/composer-check
-          cd /tmp/composer-check
-          command -v curl >/dev/null || exit 20
-          command -v openssl >/dev/null || exit 21
-          curl -fsSL --max-time 25 https://composer.github.io/installer.sig -o signature || exit 22
-          curl -fsSL --max-time 25 https://getcomposer.org/installer -o installer.php || exit 23
-          php -r 'exit(trim(file_get_contents("signature"))===hash_file("sha384","installer.php")?0:24);'
-          php installer.php --quiet || exit 25
-          test -s composer.phar || exit 26
-          """,capture_output=True,timeout=140)
-              if trial.returncode:
-                  stage={20:"curl missing",21:"OpenSSL utility missing",22:"signature download",23:"installer download",24:"checksum mismatch",25:"installer execution",26:"Composer output"}
-                  print("Build diagnostic: clean PHP image:",stage.get(trial.returncode,"base image runtime"),flush=True)
-              else:
-                  print("PASS Composer installer on clean PHP base",flush=True)
           with tempfile.TemporaryDirectory() as work:
               src=Path(work)/"context"
               src.mkdir()
@@ -261,6 +243,8 @@ jobs:
                   import re
                   tail = log[-5200:]
                   for key,label in [
+                      ("illegal instruction","illegal instruction"),
+                      ("segmentation fault","segmentation fault"),
                       ("invalid installer checksum","Composer installer checksum mismatch"),
                       ("unknown on line 0","PHP configuration"),
                       ("cannot load xdebug","Xdebug loaded twice"),
@@ -311,6 +295,15 @@ jobs:
               result=subprocess.run(["docker","run","--rm","--network","none","--security-opt=no-new-privileges",
                          "--entrypoint",entry,tag,*args],capture_output=True,timeout=60)
               if result.returncode:
+                  print("Build diagnostic: failed runtime command",entry,"exit",result.returncode)
+                  for keyword,description in [(b"illegal instruction","CPU instruction"),(b"segmentation fault","segmentation fault"),
+                      (b"requires","platform requirement"),(b"not found","file missing"),(b"permission denied","permission denied"),
+                      (b"cannot load","extension failed to load"),(b"already loaded","duplicate extension")]:
+                      if keyword in (result.stdout+result.stderr).lower(): print("Build diagnostic:", description)
+                  if kind=="php":
+                      for label,flags in [("no configuration",["-n"]),("default",[]),("no debugger",["-d","xdebug.mode=off"]),("no CLI opcode cache",["-d","opcache.enable_cli=0"])]:
+                          status=subprocess.run(["docker","run","--rm","--network","none","--entrypoint","php",tag,*flags,"-r","echo 42;"],capture_output=True,timeout=20)
+                          print("Build diagnostic: PHP runtime",label,"exit",status.returncode)
                   sys.exit("Container check failed for "+entry)
               if b"already loaded" in result.stderr.lower() or b"cannot load xdebug" in result.stderr.lower():
                   sys.exit("Container check failed for duplicate PHP extensions")
@@ -322,7 +315,10 @@ jobs:
               for module in ["bcmath","gd","intl","mbstring","mysqli","pdo_mysql","pdo_pgsql","soap","xdebug","xsl","zip"]:
                   if module not in modules:
                       sys.exit("Missing PHP extension: "+module)
+              run("php",["-r","if ((2 + 3 !== 5) || !class_exists('IntlDateFormatter') || !class_exists('SoapClient')) exit(1);"])
               run("composer",["--version","--no-plugins","--no-scripts"])
+              run("composer",["check-platform-reqs","--lock","--no-plugins","--no-scripts"])
+              print("PASS Composer platform requirements from the project lockfile")
           else:
               run("httpd",["-t"])
           PY

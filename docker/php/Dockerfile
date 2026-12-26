@@ -1,3 +1,9 @@
+FROM php:8.3-fpm-alpine AS composer-installer
+
+# Verify the installer on a clean PHP runtime, before loading development extensions.
+COPY ./docker/php/install-composer.sh /tmp/install-composer.sh
+RUN sh /tmp/install-composer.sh && composer --no-plugins --version
+
 FROM php:8.3-fpm-alpine
 
 # Environments
@@ -57,8 +63,8 @@ COPY ./docker/php/crontab  /var/spool/cron/crontabs/root
 # Copy files to container
 COPY ./ /var/www/app.dev/
 
-# Install composer
-RUN sh ./docker/php/install-composer.sh
+# Reuse the verified binary without the installer or its build environment.
+COPY --from=composer-installer /usr/local/bin/composer /usr/local/bin/composer
 
 # Expose port 9000 and start php-fpm server
 EXPOSE 9000
