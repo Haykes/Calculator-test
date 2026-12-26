@@ -140,7 +140,7 @@ def parse_php(data, root, selected):
                 measures[(group, path, "", "mi")] = (
                     65 - indices[-1], 0, "points below maintainability target 65",
                     "Reduce complexity or break up large routines.", 1)
-    if not selected or paths != selected or not indices:
+    if not selected or paths != set(selected) or not indices:
         raise Incomplete("The PHP report did not cover every selected source file.")
     details = f"{len(paths)} files · {len(data['classes'])} classes · {len(complexity)} routines"
     if complexity:
@@ -195,6 +195,8 @@ def php_review(api, binary, root, selected, base):
 
 
 BIOME_RULES = {
+    "noImplicitCoercions": "Use an explicit conversion such as Boolean(value) to clarify the intended type.",
+    "noExcessiveLinesPerFunction": "Group related steps into smaller, named functions to make the flow easier to follow.",
     "noExcessiveCognitiveComplexity": "Simplify nested conditions and extract well-named operations.",
     "noUnusedVariables": "Remove the unused binding after checking for side effects.",
     "noUnusedImports": "Remove the unused import or use a side-effect import explicitly.",
