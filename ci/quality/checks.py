@@ -473,7 +473,8 @@ def summary():
     failed=[row for row in rows if row[1] in BAD]
     warnings=[row for row in rows if row[1]=="Warning"]
     passed=[row for row in rows if row[1]=="OK"]
-    metrics_rows=[r for r in rows if r[1]=="Advisory"]
+    metrics_rows=[r for r in rows if r[1]=="Advisory" and not r[0].startswith("jscpd · ")]
+    languages=[r for r in rows if r[1]=="Advisory" and r[0].startswith("jscpd · ")]
     incomplete=[r for r in rows if r[1]=="Incomplete"]
     skipped=[row for row in rows if row[1] in ("Not applicable","Skipped")]
     blocked=bool(failed) or not rows
@@ -531,6 +532,7 @@ def summary():
         lines.append("<h3>Code quality · Advisory</h3>")
         lines.append("<p>These findings guide review and do not block the build.</p>")
         lines.extend(item(r) for r in metrics_rows + incomplete)
+        section("Language breakdown",languages)
     lines.append("<hr>")
     if warnings:
         counts=Counter(r[0] for r in warnings)

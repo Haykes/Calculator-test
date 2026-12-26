@@ -1,6 +1,7 @@
 """Read-only, advisory quality reports. Never relay source, fragments or raw tool output."""
 import json
 import math
+from collections import Counter, defaultdict
 from pathlib import Path
 import re
 import subprocess
@@ -233,9 +234,50 @@ def web_review(api, binary, root, selected):
     return f"{len(selected)} web files · complexity, unused bindings and redundant expressions.", findings
 
 
+FORMATS = {
+    ".sh": "Shell", ".php": "PHP", ".js": "JavaScript", ".ts": "TypeScript",
+    ".jsx": "JSX", ".tsx": "TSX", ".dart": "Dart", ".java": "Java", ".kt": "Kotlin",
+    ".sql": "SQL", ".css": "CSS", ".scss": "SCSS", ".twig": "Twig", ".html": "HTML",
+    ".py": "Python", ".cs": "C#", ".cpp": "C++", ".go": "Go", ".rs": "Rust",
+    ".rb": "Ruby", ".vue": "Vue",
+}
+
+
+def language_details(data, root, selected):
+    """Keep the per-file estimate separate from the PHP per-routine metrics."""
+    inventory = Counter(Path(name).suffix for name in selected)
+    files = defaultdict(dict)
+    seen = set()
+    for row in data["summary"]["files"]:
+        name = location(row["path"], root, selected)
+        if not name or name in seen:
+            raise Incomplete("Unexpected file in the language breakdown.")
+        seen.add(name)
+        files[Path(name).suffix][name] = number(row, "complexity")
+    if len(seen) != data["statistics"]["total"]["sources"]:
+        raise Incomplete("The language breakdown does not match the scan inventory.")
+    for ext, count in sorted(inventory.items()):
+        group = files[ext]
+        detail = f"{len(group)} of {count} files eligible for duplicate detection."
+        peak = ""
+        if group and ext not in {".css", ".scss", ".twig", ".html"}:
+            candidate = max(group, key=group.get)
+            if group[candidate] > 0:
+                peak = candidate
+                detail += f" Highest estimated file complexity: {group[peak]:g}."
+        yield "jscpd · " + FORMATS.get(ext, ext[1:].upper()), detail, peak
+
+
+def test_path(name):
+    path = Path(name.lower())
+    return bool({"test", "tests", "__tests__", "spec"}.intersection(path.parts)
+                or re.search(r"(?:[.]spec|[.]test|Test)[.]", Path(name).name))
+
+
 def duplication_review(api, binary, root, selected):
     report = api.temp / "clones"
     proc = api.run([binary, "--absolute", "--min-lines", "6", "--min-tokens", "65",
+                    "--summary", "--summary-by", "complexity", "--summary-top", "2000",
                     "--reporters", "json", "--output", str(report), "."], root, 90)
     if proc.returncode:
         raise Incomplete("Duplicate scan did not complete.")
@@ -243,16 +285,20 @@ def duplication_review(api, binary, root, selected):
     total, findings = data["statistics"]["total"], []
     if not total["sources"] or total["clones"] != len(data["duplicates"]):
         raise Incomplete("No eligible sources or inconsistent clone count.")
+    languages = list(language_details(data, root, selected))
+    with_tests = 0
     for pair in data["duplicates"]:
         first, second = pair["firstFile"], pair["secondFile"]
         a, b = [location(item["name"], root, selected) for item in (first, second)]
         if not a or not b:
             raise Incomplete("Unrecognized duplicate source path.")
+        with_tests += int(test_path(a) or test_path(b))
         msg = f"{int(pair['lines'])} lines also at {b} L{int(second['start'])}. Share logic only if both blocks serve the same purpose."
         findings.append((a, first["start"], msg))
     detail = (f"{total['sources']} eligible files · {total['clones']} duplicate blocks · "
-              f"{float(total['percentage']):.1f}% duplicated lines. Minimum 6 lines and 65 tokens.")
-    return detail, findings
+              f"{number(total, 'percentage'):.1f}% duplicated lines. "
+              f"Pairs involving test files: {with_tests}. Minimum 6 lines and 65 tokens.")
+    return detail, findings, languages
 
 
 def review(api, stage, config):
@@ -261,14 +307,16 @@ def review(api, stage, config):
     name = LABELS[stage]
     if not current:
         return api.record(name, "Not applicable", "No matching tracked source files.")
+    languages = []
     if stage == "maintainability":
-        result = php_review(api, api.binary("phpcodearcheology.phar"), root, current, config["base"])
+        details, findings = php_review(api, api.binary("phpcodearcheology.phar"), root, current, config["base"])
     elif stage == "web":
-        result = web_review(api, api.binary("biome"), root, current)
+        details, findings = web_review(api, api.binary("biome"), root, current)
     else:
-        result = duplication_review(api, api.binary("jscpd"), root, current)
-    details, findings = result
+        details, findings, languages = duplication_review(api, api.binary("jscpd"), root, current)
     api.record(name, "Advisory", details)
+    for label, message, path in languages:
+        api.record(label, "Advisory", message, path)
     for path, line, message in findings[:50]:
         api.record(name, "Warning", message, path, line)
     if len(findings) > 50:

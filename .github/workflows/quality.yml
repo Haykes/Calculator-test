@@ -83,7 +83,7 @@ jobs:
       if: ${{ !cancelled() }}
       continue-on-error: true
       run: python3 -IB ci/quality/checks.py web
-    - name: 12 · jscpd — Duplicate code (advisory)
+    - name: 12 · jscpd — Duplication and complexity by language (advisory)
       if: ${{ !cancelled() }}
       continue-on-error: true
       run: python3 -IB ci/quality/checks.py duplicates
