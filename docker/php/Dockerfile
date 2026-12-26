@@ -40,15 +40,14 @@ RUN docker-php-ext-install \
   opcache \
   intl \
   xsl \
-  exif \
-  soap
+  exif
 
 # Workdir
 WORKDIR ${WORKDIR}
 
 # Install Xdebug
-RUN pecl install xdebug \
-    && docker-php-ext-enable xdebug
+RUN pecl install xdebug
+# Xdebug is loaded once by conf.d/php.ini.
 
 # Copy php settings
 COPY ./docker/php/conf.d ${PHP_INI_DIR}/conf.d

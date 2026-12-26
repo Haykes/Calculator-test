@@ -78,7 +78,7 @@ return (new PhpCsFixer\Config())
         'phpdoc_order' => true,
         'phpdoc_trim_consecutive_blank_line_separation' => true,
         'phpdoc_var_annotation_correct_order' => true,
-        'return_assignment' => true,
+        'return_assignment' => ['skip_named_var_tags' => true],
         'strict_param' => true,
         'visibility_required' => [
             'elements' => [

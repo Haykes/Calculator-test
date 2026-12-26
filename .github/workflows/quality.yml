@@ -229,6 +229,24 @@ jobs:
           kind = sys.argv[1]
           assert kind in ("apache","php")
           tag = "calculator-quality-" + kind + ":test"
+          if kind=="php":
+              # Reproduce the installer on the upstream PHP image, without the application or its extensions.
+              trial = subprocess.run(["docker","run","--rm","-i","--entrypoint","sh","php:8.3-fpm-alpine","-eu"],
+                  input=b"""mkdir -p /tmp/composer-check
+          cd /tmp/composer-check
+          command -v curl >/dev/null || exit 20
+          command -v openssl >/dev/null || exit 21
+          curl -fsSL --max-time 25 https://composer.github.io/installer.sig -o signature || exit 22
+          curl -fsSL --max-time 25 https://getcomposer.org/installer -o installer.php || exit 23
+          php -r 'exit(trim(file_get_contents("signature"))===hash_file("sha384","installer.php")?0:24);'
+          php installer.php --quiet || exit 25
+          test -s composer.phar || exit 26
+          """,capture_output=True,timeout=140)
+              if trial.returncode:
+                  stage={20:"curl missing",21:"OpenSSL utility missing",22:"signature download",23:"installer download",24:"checksum mismatch",25:"installer execution",26:"Composer output"}
+                  print("Build diagnostic: clean PHP image:",stage.get(trial.returncode,"base image runtime"),flush=True)
+              else:
+                  print("PASS Composer installer on clean PHP base",flush=True)
           with tempfile.TemporaryDirectory() as work:
               src=Path(work)/"context"
               src.mkdir()
@@ -240,6 +258,40 @@ jobs:
               if proc.returncode:
                   # Keep raw output private and report only fixed diagnostic categories.
                   log=(proc.stdout+proc.stderr).decode(errors="replace").lower()
+                  import re
+                  tail = log[-5200:]
+                  for key,label in [
+                      ("invalid installer checksum","Composer installer checksum mismatch"),
+                      ("unknown on line 0","PHP configuration"),
+                      ("cannot load xdebug","Xdebug loaded twice"),
+                      ("error loading shared library","shared library"),
+                      ("the following settings","Composer prerequisites"),
+                      ("could not open input file","PHP input file"),
+                      ("could not be downloaded","Composer download"),
+                      ("error: unable to select packages","Alpine packages unavailable"),
+                      ("not found in the list of","missing source extension"),
+                      ("no package 'icu","ICU headers missing"),
+                      ("openssl: not found","OpenSSL command missing"),
+                      ("could not find package","dependency unavailable"),
+                      ("curl: not found","curl command missing"),
+                      ("failed to open stream","remote stream failed"),
+                      ("certificate verify failed","TLS verification failed"),
+                      ("timed out","network timeout"),
+                      ("temporary error","temporary upstream failure"),
+                      ("configure: error","PHP extension configure failed"),
+                      ("unable to load dynamic library","dynamic module loading"),
+                      ("failed to fetch","remote fetch failed"),
+                      ("permission denied","file permission denied"),
+                      ("composer-setup.php","Composer installer script"),
+                      ("cannot stat","file not present"),
+                      ("pecl.php.net","PECL host"),
+                      ("not compatible","incompatible version"),
+                  ]:
+                      if key in tail:
+                          print("Build diagnostic:",label)
+                  for pattern,label in [(r"exit code: (\d+)","exit code"),(r"dockerfile:(\d+)","Dockerfile line"),(r"curl: \((\d+)\)","curl error"),(r"(?:http/[0-9.]+ |returned error: )([1-5]\d\d)","HTTP status")]:
+                      for code in sorted(set(re.findall(pattern,tail))):
+                          print("Build diagnostic:",label,code)
                   for keyword,label in [("icu-uc","ICU build dependency"),("libzip","libzip build dependency"),
                         ("too many requests","registry rate limit"),("toomanyrequests","registry rate limit"),
                         ("unable to select packages","Alpine packages"),("no matching manifest","base image platform"),
@@ -248,7 +300,7 @@ jobs:
                         ("no releases available","PECL availability"),("out of memory","memory limit"),
                         ("not found","missing dependency"),("configure: error","extension configuration"),
                         ("already loaded","duplicate extension")]:
-                      if keyword in log:
+                      if keyword in tail:
                           print("Build diagnostic:",label)
                   for stage in ["apk add","docker-php-ext-configure", "docker-php-ext-install","pecl install","install-composer.sh","chown","mkdir"]:
                       if stage in log[-1800:]:
@@ -260,6 +312,8 @@ jobs:
                          "--entrypoint",entry,tag,*args],capture_output=True,timeout=60)
               if result.returncode:
                   sys.exit("Container check failed for "+entry)
+              if b"already loaded" in result.stderr.lower() or b"cannot load xdebug" in result.stderr.lower():
+                  sys.exit("Container check failed for duplicate PHP extensions")
               print("PASS",entry,flush=True)
               return result.stdout.decode()
           if kind=="php":
