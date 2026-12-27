@@ -1,121 +1,22 @@
 name: CI · Quality & Security
 run-name: Quality & Security · ${{ github.event_name }} · ${{ github.event.repository.name }}
-'on':
-  push:
-    branches:
-    - '**'
+on:
   pull_request:
-    types:
-    - opened
-    - reopened
-    - synchronize
-    - ready_for_review
-  workflow_dispatch: {}
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: ['develop']
+  workflow_dispatch:
   merge_group:
-    types:
-    - checks_requested
+    types: [checks_requested]
+
 permissions:
   contents: read
+
 concurrency:
-  group: quality-ci-${{ github.event_name }}-${{ github.ref }}
+  group: quality-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   quality:
-    name: Quality & Security
-    if: github.event.deleted != true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-    - name: Check out source and history
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        persist-credentials: false
-        fetch-depth: 0
-        submodules: false
-        lfs: false
-    - name: Set up PHP 8.2 and Composer
-      uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
-      with:
-        php-version: '8.2'
-        extensions: ctype, dom, fileinfo, intl, mbstring, pdo_mysql, pdo_pgsql, pdo_sqlite, simplexml, tokenizer, xml, xmlwriter,
-          zip
-        tools: composer:v2
-        coverage: pcov
-    - name: Set up Node.js 24
-      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-      with:
-        node-version: '24'
-        package-manager-cache: false
-    - name: 01 · Inspect source revision
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py inventory
-    - name: 02 · Gitleaks — Secret scanning
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py secrets
-      env:
-        BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-    - name: 03 · Sensitive files and permissions
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py security
-    - name: 04 · Actionlint — Workflow validation
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py actions
-    - name: 05 · Source file size
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py quality
-    - name: 06 · Dockerfile and Compose checks
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py docker
-    - name: 07 · PHP syntax
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py php
-    - name: 08 · JavaScript syntax
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py js
-    - name: 09 · ShellCheck — Shell scripts
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py shell
-    - name: 10 · PhpCodeArcheology — PHP maintainability (advisory)
-      if: ${{ !cancelled() }}
-      continue-on-error: true
-      run: python3 -IB ci/quality/checks.py maintainability
-    - name: 11 · Biome — Web code quality (advisory)
-      if: ${{ !cancelled() }}
-      continue-on-error: true
-      run: python3 -IB ci/quality/checks.py web
-    - name: 12 · jscpd — Duplication and complexity by language (advisory)
-      if: ${{ !cancelled() }}
-      continue-on-error: true
-      run: python3 -IB ci/quality/checks.py duplicates
-    - name: 13 · OSV — PHP dependencies
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py osv0
-    - name: 14 · Composer — Install and verify
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py composer0
-    - name: 15 · Symfony — Configuration and Doctrine
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py symfony0
-    - name: 16 · PHPUnit — Tests and PHP line coverage
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py phpunit0
-    - name: 17 · PHPStan — Static analysis
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py stan0
-    - name: 18 · PHP CS Fixer — Formatting
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py style0
-    - name: 19 · OSV — Node dependencies
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py osv1
-    - name: 20 · npm — Install locked packages
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py npm1
-    - name: 21 · Playwright — Browser tests
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py playwright1
-    - name: 22 · Publish quality report
-      if: ${{ !cancelled() }}
-      run: python3 -IB ci/quality/checks.py summary
-      env:
-        JOB_STATUS: ${{ job.status }}
+    name: CI
+    uses: Haykes/engineering-ci/.github/workflows/quality.yml@9f28e6e4637eb76f3c74b180c37902fe3f2b5868
