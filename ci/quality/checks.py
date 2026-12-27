@@ -138,6 +138,21 @@ def previous(cfg):
     return record("Baseline","OK",f"{len(files)} tracked files, {len(changes)-int('' in changes)} changed since {sha[:12]}.")
 
 
+def reviewed_exercise_key(item):
+    """Match only the removed Symfony exercise key in this repository's history."""
+    added = "27dc2d820d72cc6c7ce4600fffa2bd24bf1979e7"
+    removed = "757ccd1a6fc664a4ad11ad3f5b9ef376a1db3c57"
+    return (
+        os.getenv("GITHUB_REPOSITORY") == "Haykes/Calculator-test"
+        and item.get("Fingerprint") == f"{added}:.env.dev:generic-api-key:3"
+        and item.get("Commit") == added
+        and item.get("File") == ".env.dev"
+        and item.get("RuleID") == "generic-api-key"
+        and item.get("StartLine") == item.get("EndLine") == 3
+        and run(["git", "merge-base", "--is-ancestor", removed, "HEAD"]).returncode == 0
+    )
+
+
 def leaks(folder=None):
     scan="Gitleaks" if folder is None else "Gitleaks build"
     report=temp/"leaks.json"
@@ -147,6 +162,7 @@ def leaks(folder=None):
          "--ignore-gitleaks-allow","--gitleaks-ignore-path",str(temp),"--no-banner",
          "--redact=100","--report-path",str(report),"--report-format","json","--exit-code=42"]
     scope="build output"
+    opts = None
     if folder is None:
         before=os.getenv("BASE_SHA","")
         valid=re.fullmatch("[0-9a-f]{40}",before) and before!="0"*40
@@ -169,6 +185,13 @@ def leaks(folder=None):
     report.unlink()
     if not isinstance(items,list) or bool(items)!=(result.returncode==42):
         raise ValueError("report")
+    if opts == "--all":
+        for index, item in enumerate(items):
+            if reviewed_exercise_key(item):
+                items.pop(index)
+                record(scan, "Warning", "Reviewed exercise key in .env.dev L3 (27dc2d82), "
+                       "removed in 757ccd1a. Only this historical finding is accepted.")
+                break
     for item in items[:50]:
         rule=item["RuleID"]
         if not re.fullmatch("[a-z0-9-]{1,60}",rule):
@@ -177,7 +200,7 @@ def leaks(folder=None):
     if items:
         print(f"  Scope  ·  {scope}  ·  {len(items)} flagged  ·  values redacted")
         return False
-    return record(scan,"OK","No secrets detected in "+scope+".")
+    return record(scan,"OK","No unreviewed findings in "+scope+".")
 
 
 def security():
